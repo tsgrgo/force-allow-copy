@@ -1,0 +1,91 @@
+:root {
+  color-scheme: light dark;
+  font: 13px/1.5 system-ui, sans-serif;
+  background: Canvas;
+  color: CanvasText;
+  --secondary-text: color-mix(in srgb, CanvasText 70%, Canvas);
+  --divider: color-mix(in srgb, CanvasText 15%, Canvas);
+}
+
+body { width: 320px; margin: 0; }
+header { padding: 16px 20px; border-bottom: 1px solid var(--divider); }
+h1 { margin: 0; font-size: 14px; font-weight: 500; }
+
+.site-control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 20px;
+}
+
+.site-info { min-width: 0; }
+#control-label { font-weight: 500; }
+#site {
+  margin: 3px 0 0;
+  color: var(--secondary-text);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+button { font: inherit; cursor: pointer; }
+#toggle {
+  flex-shrink: 0;
+  position: relative;
+  width: 34px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--secondary-text);
+  border-radius: 12px;
+  background: color-mix(in srgb, FieldText 15%, Field);
+}
+
+#toggle::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--secondary-text);
+}
+
+#toggle[aria-checked="true"] { background: Highlight; border-color: Highlight; }
+#toggle[aria-checked="true"]::after { left: 17px; background: HighlightText; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid Highlight; outline-offset: 3px; }
+
+.hint, #status {
+  margin: 0 20px 16px;
+  font-size: 12px;
+  color: var(--secondary-text);
+  overflow-wrap: anywhere;
+}
+#status:empty { display: none; }
+
+details { border-top: 1px solid var(--divider); }
+summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+  list-style: none;
+  cursor: pointer;
+}
+summary::-webkit-details-marker { display: none; }
+summary:hover { background: color-mix(in srgb, CanvasText 5%, Canvas); }
+.chevron { font-size: 20px; line-height: 1; color: var(--secondary-text); }
+details[open] .chevron { transform: rotate(90deg); }
+ul { margin: 0; padding: 0 20px 16px; list-style: none; font-size: 12px; }
+li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; }
+li span { min-width: 0; overflow-wrap: anywhere; }
+li button {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  border: 1px solid var(--divider);
+  border-radius: 14px;
+  background: Field;
+  color: FieldText;
+}
+li button:hover { background: color-mix(in srgb, FieldText 8%, Field); }

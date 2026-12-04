@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clean Copy</title>
+<link rel="stylesheet" href="popup.css">
+<main>
+  <header><h1>Clean Copy</h1></header>
+  <section class="site-control" aria-labelledby="control-label">
+    <div class="site-info">
+      <div id="control-label">Enable copying</div>
+      <p id="site">Loading…</p>
+    </div>
+    <button id="toggle" role="switch" aria-checked="false" aria-labelledby="control-label" aria-describedby="site reload-note" disabled></button>
+  </section>
+  <p id="reload-note" class="hint" hidden>Turning off reloads this tab. Save any edits first.</p>
+  <p id="status" role="status" aria-live="polite"></p>
+  <details>
+    <summary>Enabled sites <span class="chevron" aria-hidden="true">›</span></summary>
+    <ul id="sites"></ul>
+    <p class="hint">Reload open pages to apply changes.</p>
+  </details>
+</main>
+<script src="popup.js"></script>
+</html>
