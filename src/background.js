@@ -4,6 +4,17 @@ async function getEnabledSites() {
 	return enabledSites;
 }
 
+async function getAllowedSites() {
+	const allowedSites = [];
+	for (const hostname of await getEnabledSites()) {
+		const matches = [`http://${hostname}/*`, `https://${hostname}/*`];
+		if (await chrome.permissions.contains({ origins: matches })) {
+			allowedSites.push({ hostname, matches });
+		}
+	}
+	return allowedSites;
+}
+
 async function reloadSite(hostname, tabId) {
 	if (tabId == null) return;
 	const tab = await chrome.tabs.get(tabId);
@@ -49,19 +60,10 @@ async function saveSite(hostname, enabled) {
 //////////////////////////////////////////////////////////////////////////////
 
 async function updateAllowedSites() {
-	const enabledSites = await getEnabledSites();
+	const allowedSites = await getAllowedSites();
 
 	const registeredScripts =
 		await chrome.scripting.getRegisteredContentScripts();
-
-	const allowedSites = [];
-
-	for (const hostname of enabledSites) {
-		const matches = [`http://${hostname}/*`, `https://${hostname}/*`];
-		if (await chrome.permissions.contains({ origins: matches })) {
-			allowedSites.push({ hostname, matches });
-		}
-	}
 
 	const desiredIds = new Set(
 		allowedSites.map(site => `site-${site.hostname}`)
@@ -138,8 +140,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 	// sites
 	else if (message.type === 'get-sites') {
-		getEnabledSites()
-			.then(sites => sendResponse({ sites }))
+		getAllowedSites()
+			.then(sites =>
+				sendResponse({ sites: sites.map(site => site.hostname) })
+			)
 			.catch(error => sendResponse({ error: error.message }));
 		return true;
 	}
