@@ -4,7 +4,10 @@
   "version": "1.0.1",
   "minimum_chrome_version": "119",
   "description": "Enable selection, copying and right-click on sites you choose. Local code only.",
-  "permissions": ["activeTab", "scripting"],
+  "permissions": ["activeTab", "scripting", "storage"],
+  "background": {
+    "service_worker": "background.js"
+  },
   "optional_host_permissions": ["http://*/*", "https://*/*"],
   "action": {
     "default_title": "Clean Copy",

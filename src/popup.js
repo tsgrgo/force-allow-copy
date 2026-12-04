@@ -3,7 +3,6 @@ const toggleButton = document.querySelector('#toggle');
 const statusMessage = document.querySelector('#status');
 const siteLabel = document.querySelector('#site');
 const siteList = document.querySelector('#sites');
-const scriptIdPrefix = 'site-';
 let activeTab;
 let activeHostname;
 let isEnabled = false;
@@ -12,33 +11,46 @@ function getSitePatterns(hostname) {
   return [`http://${hostname}/*`, `https://${hostname}/*`];
 }
 
-function getScriptId(hostname) {
-  return `${scriptIdPrefix}${hostname}`;
+async function getEnabledSites() {
+  const { enabledSites = [] } = await chrome.storage.local.get('enabledSites');
+  return enabledSites;
+}
+
+async function saveSite(hostname, isEnabled) {
+  // Coordinate writes from popups in different windows without worker messages.
+  await navigator.locks.request('enabled-sites', async () => {
+    const sites = new Set(await getEnabledSites());
+    if (isEnabled) sites.add(hostname);
+    else sites.delete(hostname);
+    await chrome.storage.local.set({ enabledSites: [...sites].sort() });
+  });
 }
 
 async function disableSite(hostname) {
-  await chrome.scripting.unregisterContentScripts({ ids: [getScriptId(hostname)] });
+  await saveSite(hostname, false);
   await chrome.permissions.remove({ origins: getSitePatterns(hostname) });
 }
 
 async function refreshPopup() {
-  const registeredScripts = await chrome.scripting.getRegisteredContentScripts();
-  isEnabled = registeredScripts.some(script => script.id === getScriptId(activeHostname));
+  const sites = await Promise.all((await getEnabledSites()).map(async hostname => ({
+    hostname,
+    hasAccess: await chrome.permissions.contains({ origins: getSitePatterns(hostname) })
+  })));
+  const activeSite = sites.find(site => site.hostname === activeHostname);
+  isEnabled = Boolean(activeSite?.hasAccess);
   toggleButton.setAttribute('aria-checked', String(isEnabled));
   toggleButton.title = isEnabled ? 'Disable and reload this tab' : 'Enable on this site';
   document.querySelector('#reload-note').hidden = !isEnabled;
   toggleButton.disabled = !activeHostname;
-  renderEnabledSites(registeredScripts);
+  renderEnabledSites(sites);
 }
 
-function renderEnabledSites(registeredScripts) {
+function renderEnabledSites(sites) {
   siteList.replaceChildren();
-  for (const script of registeredScripts) {
-    if (!script.id.startsWith(scriptIdPrefix)) continue;
-    const hostname = script.id.slice(scriptIdPrefix.length);
+  for (const { hostname, hasAccess } of sites) {
     const siteItem = document.createElement('li');
     const hostnameLabel = document.createElement('span');
-    hostnameLabel.textContent = hostname;
+    hostnameLabel.textContent = hasAccess ? hostname : `${hostname} (access needed)`;
     const removeButton = document.createElement('button');
     removeButton.textContent = 'Remove';
     removeButton.addEventListener('click', async () => {
@@ -65,22 +77,7 @@ async function enableSite(hostname) {
     statusMessage.textContent = 'Site access was not granted.';
     return;
   }
-  try {
-    await chrome.scripting.registerContentScripts([{
-      id: getScriptId(hostname),
-      matches: getSitePatterns(hostname),
-      js: ['enable.js'],
-      css: ['enable.css'],
-      runAt: 'document_start',
-      world: 'MAIN',
-      allFrames: true,
-      matchOriginAsFallback: true,
-      persistAcrossSessions: true
-    }]);
-  } catch (error) {
-    await chrome.permissions.remove({ origins: getSitePatterns(hostname) });
-    throw error;
-  }
+  await saveSite(hostname, true);
   try {
     const target = { tabId: activeTab.id, allFrames: true };
     await chrome.scripting.insertCSS({ target, files: ['enable.css'], origin: 'USER' });
@@ -104,7 +101,12 @@ toggleButton.addEventListener('click', async () => {
   } catch (error) {
     statusMessage.textContent = error.message;
   } finally {
-    await refreshPopup();
+    try {
+      await refreshPopup();
+    } catch (error) {
+      statusMessage.textContent = error.message;
+      toggleButton.disabled = !activeHostname;
+    }
   }
 });
 
