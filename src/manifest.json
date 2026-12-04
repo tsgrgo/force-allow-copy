@@ -1,6 +1,6 @@
 {
 	"manifest_version": 3,
-	"name": "Clean Copy",
+	"name": "Allow Copy",
 	"version": "1.0.2",
 	"minimum_chrome_version": "119",
 	"description": "Enable selection, copying and right-click on sites you choose. Local code only.",
@@ -10,7 +10,7 @@
 	},
 	"optional_host_permissions": ["http://*/*", "https://*/*"],
 	"action": {
-		"default_title": "Clean Copy",
+		"default_title": "Allow Copy",
 		"default_popup": "popup.html"
 	}
 }
