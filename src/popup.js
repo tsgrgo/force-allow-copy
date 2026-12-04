@@ -7,11 +7,15 @@ let activeTab;
 let activeHostname;
 let isEnabled = false;
 
-function getSitePatterns(hostname) {
-	return [`http://${hostname}/*`, `https://${hostname}/*`];
+//////////////////////////////////////////////////////////////////////////////
+
+toggleButton.addEventListener('click', handleToggleClick);
+
+function setStatusMessage(message) {
+	statusMessage.textContent = message;
 }
 
-function setToggleState(enabled) {
+function setToggleButtonState(enabled) {
 	isEnabled = enabled;
 	toggleButton.setAttribute('aria-checked', String(enabled));
 	toggleButton.title = enabled
@@ -19,73 +23,32 @@ function setToggleState(enabled) {
 		: 'Enable on this site';
 }
 
-async function getEnabledSites() {
-	const { enabledSites = [] } =
-		await chrome.storage.local.get('enabledSites');
-	return enabledSites;
-}
-
-async function disableSite(hostname) {
-	const response = await chrome.runtime.sendMessage({
-		type: 'disable-site',
-		hostname,
-		tabId: hostname === activeHostname ? activeTab.id : null
-	});
-
-	if (response?.error) throw new Error(response.error);
-}
-
-async function enableSite(hostname) {
-	const response = await chrome.runtime.sendMessage({
-		type: 'enable-site',
-		hostname,
-		tabId: activeTab.id
-	});
-
-	if (response?.error) throw new Error(response.error);
-
-	if (!response?.enabled) {
-		statusMessage.textContent = 'Site access was not granted.';
-	}
-}
-
-async function refreshPopup() {
-	const sites = await Promise.all(
-		(await getEnabledSites()).map(async hostname => ({
-			hostname,
-			hasAccess: await chrome.permissions.contains({
-				origins: getSitePatterns(hostname)
-			})
-		}))
-	);
-
-	const activeSite = sites.find(site => site.hostname === activeHostname);
-	setToggleState(Boolean(activeSite?.hasAccess));
-	toggleButton.disabled = !activeHostname;
-
-	renderEnabledSites(sites);
-}
-
+/**
+ * @param {string[]} sites
+ */
 function renderEnabledSites(sites) {
 	siteList.replaceChildren();
 
-	for (const { hostname, hasAccess } of sites) {
+	if (sites.length === 0) {
+		siteList.textContent = 'No sites enabled.';
+		return;
+	}
+
+	for (const site of sites) {
 		const siteItem = document.createElement('li');
 		const hostnameLabel = document.createElement('span');
 
-		hostnameLabel.textContent = hasAccess
-			? hostname
-			: `${hostname} (access needed)`;
+		hostnameLabel.textContent = site;
 
 		const removeButton = document.createElement('button');
 		removeButton.textContent = 'Remove';
 		removeButton.addEventListener('click', async () => {
 			removeButton.disabled = true;
 			try {
-				await disableSite(hostname);
+				await disableSite(site);
 				await refreshPopup();
 			} catch (error) {
-				statusMessage.textContent = error.message;
+				setStatusMessage(error.message);
 				removeButton.disabled = false;
 			}
 		});
@@ -93,31 +56,44 @@ function renderEnabledSites(sites) {
 		siteItem.append(hostnameLabel, removeButton);
 		siteList.append(siteItem);
 	}
-
-	if (!siteList.children.length) siteList.textContent = 'No sites enabled.';
 }
 
-toggleButton.addEventListener('click', async () => {
+//////////////////////////////////////////////////////////////////////////////
+
+async function handleToggleClick() {
 	toggleButton.disabled = true;
-	statusMessage.textContent = '';
+	setStatusMessage('');
 
 	try {
 		if (isEnabled) {
 			await disableSite(activeHostname);
 		} else {
-			await enableSite(activeHostname);
+			const success = await enableSite(activeHostname);
+			if (!success) setStatusMessage('Site access was not granted.');
 		}
 	} catch (error) {
-		statusMessage.textContent = error.message;
+		setStatusMessage(error.message);
 	} finally {
 		try {
 			await refreshPopup();
 		} catch (error) {
-			statusMessage.textContent = error.message;
+			setStatusMessage(error.message);
 			toggleButton.disabled = !activeHostname;
 		}
 	}
-});
+}
+
+async function refreshPopup() {
+	const enabledSites = await getEnabledSites();
+	renderEnabledSites(enabledSites);
+
+	const isEnabledForCurrent = enabledSites.includes(activeHostname);
+	setToggleButtonState(isEnabledForCurrent);
+
+	toggleButton.disabled = !activeHostname;
+}
+
+//////////////////////////////////////////////////////////////////////////////
 
 async function initializePopup() {
 	try {
@@ -138,8 +114,50 @@ async function initializePopup() {
 
 		await refreshPopup();
 	} catch (error) {
-		statusMessage.textContent = error.message;
+		setStatusMessage(error.message);
 	}
 }
 
 initializePopup();
+
+//////////////////////////////////////////////////////////////////////////////
+
+/**
+ * Get enabled sites
+ * @returns {Promise<string[]>}
+ */
+async function getEnabledSites() {
+	const res = await chrome.runtime.sendMessage({ type: 'get-sites' });
+	if (res?.error) throw new Error(res.error);
+	return res?.sites ?? [];
+}
+
+/**
+ * Disable a site
+ * @param {String} hostname
+ */
+async function disableSite(hostname) {
+	const res = await chrome.runtime.sendMessage({
+		type: 'disable-site',
+		hostname,
+		tabId: hostname === activeHostname ? activeTab.id : null
+	});
+
+	if (res?.error) throw new Error(res.error);
+}
+
+/**
+ * Enable a site
+ * @param {String} hostname
+ * @returns {Promise<Boolean>}
+ */
+async function enableSite(hostname) {
+	const res = await chrome.runtime.sendMessage({
+		type: 'enable-site',
+		hostname,
+		tabId: activeTab.id
+	});
+
+	if (res?.error) throw new Error(res.error);
+	return res?.enabled;
+}

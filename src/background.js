@@ -4,14 +4,49 @@ async function getEnabledSites() {
 	return enabledSites;
 }
 
+async function reloadSite(hostname, tabId) {
+	if (tabId == null) return;
+	const tab = await chrome.tabs.get(tabId);
+	if (tab.url && new URL(tab.url).hostname === hostname)
+		await chrome.tabs.reload(tabId);
+}
+
+async function enableSite(hostname, tabId) {
+	const origins = [`http://${hostname}/*`, `https://${hostname}/*`];
+
+	if (!(await chrome.permissions.request({ origins }))) return false;
+
+	await saveSite(hostname, true);
+	await scheduleUpdate();
+	await reloadSite(hostname, tabId);
+	return true;
+}
+
+async function disableSite(hostname, tabId) {
+	await saveSite(hostname, false);
+	await chrome.permissions.remove({
+		origins: [`http://${hostname}/*`, `https://${hostname}/*`]
+	});
+	await scheduleUpdate();
+	await reloadSite(hostname, tabId);
+	return false;
+}
+
 async function saveSite(hostname, enabled) {
 	await navigator.locks.request('enabled-sites', async () => {
 		const sites = new Set(await getEnabledSites());
-		if (enabled) sites.add(hostname);
-		else sites.delete(hostname);
+
+		if (enabled) {
+			sites.add(hostname);
+		} else {
+			sites.delete(hostname);
+		}
+
 		await chrome.storage.local.set({ enabledSites: [...sites].sort() });
 	});
 }
+
+//////////////////////////////////////////////////////////////////////////////
 
 async function updateAllowedSites() {
 	const enabledSites = await getEnabledSites();
@@ -44,9 +79,7 @@ async function updateAllowedSites() {
 	}
 
 	for (const { hostname, matches } of allowedSites) {
-		if (
-			registeredScripts.some(script => script.id === `site-${hostname}`)
-		)
+		if (registeredScripts.some(script => script.id === `site-${hostname}`))
 			continue;
 
 		await chrome.scripting.registerContentScripts([
@@ -65,34 +98,6 @@ async function updateAllowedSites() {
 	}
 }
 
-async function enableSite(hostname, tabId) {
-	const origins = [`http://${hostname}/*`, `https://${hostname}/*`];
-	// Request before any other await to retain the message's user gesture.
-	if (!(await chrome.permissions.request({ origins }))) return false;
-
-	await saveSite(hostname, true);
-	await scheduleUpdate();
-	await reloadSite(hostname, tabId);
-	return true;
-}
-
-async function reloadSite(hostname, tabId) {
-	if (tabId == null) return;
-	const tab = await chrome.tabs.get(tabId);
-	if (tab.url && new URL(tab.url).hostname === hostname)
-		await chrome.tabs.reload(tabId);
-}
-
-async function disableSite(hostname, tabId) {
-	await saveSite(hostname, false);
-	await chrome.permissions.remove({
-		origins: [`http://${hostname}/*`, `https://${hostname}/*`]
-	});
-	await scheduleUpdate();
-	await reloadSite(hostname, tabId);
-	return false;
-}
-
 let pendingUpdate = Promise.resolve();
 
 function scheduleUpdate() {
@@ -102,25 +107,40 @@ function scheduleUpdate() {
 	return update;
 }
 
+//////////////////////////////////////////////////////////////////////////////
+
 chrome.runtime.onInstalled.addListener(scheduleUpdate);
 chrome.runtime.onStartup.addListener(scheduleUpdate);
+
 chrome.permissions.onAdded.addListener(scheduleUpdate);
 chrome.permissions.onRemoved.addListener(scheduleUpdate);
 
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-	let operation;
-	if (message.type === 'enable-site')
-		operation = enableSite(message.hostname, message.tabId);
-	else if (message.type === 'disable-site')
-		operation = disableSite(message.hostname, message.tabId);
-	else return;
-
-	operation
-		.then(enabled => sendResponse({ enabled }))
-		.catch(error => sendResponse({ error: error.message }));
-	return true;
-});
-
 chrome.storage.onChanged.addListener((changes, area) => {
 	if (area === 'local' && changes.enabledSites) scheduleUpdate();
+});
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+	// Enable
+	if (message.type === 'enable-site') {
+		enableSite(message.hostname, message.tabId)
+			.then(enabled => sendResponse({ enabled }))
+			.catch(error => sendResponse({ error: error.message }));
+		return true;
+	}
+
+	// disable
+	else if (message.type === 'disable-site') {
+		disableSite(message.hostname, message.tabId)
+			.then(enabled => sendResponse({ enabled }))
+			.catch(error => sendResponse({ error: error.message }));
+		return true;
+	}
+
+	// sites
+	else if (message.type === 'get-sites') {
+		getEnabledSites()
+			.then(sites => sendResponse({ sites }))
+			.catch(error => sendResponse({ error: error.message }));
+		return true;
+	}
 });
