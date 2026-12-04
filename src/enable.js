@@ -99,7 +99,7 @@
 	function showCopyButton(event) {
 		selectedText = window.getSelection()?.toString() || '';
 
-		if (!selectedText) {
+		if (!selectedText.trim()) {
 			if (copyButtonHost) copyButtonHost.hidden = true;
 			return;
 		}
