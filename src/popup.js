@@ -48,10 +48,9 @@ async function refreshPopup() {
 	toggleButton.setAttribute('aria-checked', String(isEnabled));
 	toggleButton.disabled = !activeHostname;
 	toggleButton.title = isEnabled
-		? 'Disable and reload this tab'
+		? 'Disable on this site'
 		: 'Enable on this site';
 
-	document.querySelector('#reload-note').hidden = !isEnabled;
 	renderEnabledSites(sites);
 }
 
@@ -116,8 +115,6 @@ async function enableSite(hostname) {
 			world: 'MAIN'
 		});
 
-		statusMessage.textContent =
-			'Enabled. Reload if the page still blocks copying.';
 	} catch {
 		statusMessage.textContent =
 			'Enabled for future loads. Reload this page to apply.';
