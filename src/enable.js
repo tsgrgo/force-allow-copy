@@ -44,6 +44,11 @@
 			border-radius: 3px;
 			background: Field;
 			color: FieldText;
+			cursor: pointer;
+		}
+		button:hover {
+			background: Highlight;
+			color: HighlightText;
 		}
 		button:active {
 			background: ButtonFace;
