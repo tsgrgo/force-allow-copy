@@ -1,6 +1,6 @@
 {
 	"manifest_version": 3,
-	"name": "Allow Copy",
+	"name": "Force Allow Copy",
 	"version": "1.0.2",
 	"minimum_chrome_version": "119",
 	"description": "Enable selection, copying and right-click on sites you choose. Local code only.",
@@ -15,7 +15,7 @@
 	},
 	"optional_host_permissions": ["http://*/*", "https://*/*"],
 	"action": {
-		"default_title": "Allow Copy",
+		"default_title": "Force Allow Copy",
 		"default_icon": {
 			"32": "icons/icon-32.png",
 			"48": "icons/icon-48.png",

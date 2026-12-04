@@ -1,4 +1,4 @@
-# Allow Copy
+# Force Allow Copy
 
 An open source extension to force enable copy on websites that block copying text.
 
