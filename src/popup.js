@@ -115,6 +115,8 @@ async function enableSite(hostname) {
 			world: 'MAIN'
 		});
 
+		await chrome.tabs.reload(activeTab.id);
+
 	} catch {
 		statusMessage.textContent =
 			'Enabled for future loads. Reload this page to apply.';
