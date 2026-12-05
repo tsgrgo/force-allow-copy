@@ -1,18 +1,21 @@
-async function getEnabledSites() {
-	const { enabledSites = [] } =
-		await chrome.storage.local.get('enabledSites');
-	return enabledSites;
+async function getOriginsFromHostname(hostname) {
+	return [`http://${hostname}/*`, `https://${hostname}/*`];
 }
 
-async function getAllowedSites() {
-	const allowedSites = [];
-	for (const hostname of await getEnabledSites()) {
-		const matches = [`http://${hostname}/*`, `https://${hostname}/*`];
-		if (await chrome.permissions.contains({ origins: matches })) {
-			allowedSites.push({ hostname, matches });
-		}
+/**
+ * Get sites that we have permission for (enabled sites)
+ * @returns {Promise<string[]>}
+ */
+async function getEnabledSites() {
+	const { origins = [] } = await chrome.permissions.getAll();
+	const sites = new Set();
+
+	for (const origin of origins) {
+		const hostname = origin.split('/')[2];
+		sites.add(hostname);
 	}
-	return allowedSites;
+
+	return [...sites.values()].sort();
 }
 
 async function reloadSite(hostname, tabId) {
@@ -23,71 +26,51 @@ async function reloadSite(hostname, tabId) {
 }
 
 async function enableSite(hostname, tabId) {
-	const origins = [`http://${hostname}/*`, `https://${hostname}/*`];
+	const origins = getOriginsFromHostname(hostname);
 
-	if (!(await chrome.permissions.request({ origins }))) return false;
+	// Request permission
+	const isAllowed = await chrome.permissions.request({ origins });
+	if (!isAllowed) return false;
 
-	await saveSite(hostname, true);
 	await scheduleUpdate();
 	await reloadSite(hostname, tabId);
 	return true;
 }
 
 async function disableSite(hostname, tabId) {
-	await saveSite(hostname, false);
 	await chrome.permissions.remove({
-		origins: [`http://${hostname}/*`, `https://${hostname}/*`]
+		origins: getOriginsFromHostname(hostname)
 	});
 	await scheduleUpdate();
 	await reloadSite(hostname, tabId);
 	return false;
 }
 
-async function saveSite(hostname, enabled) {
-	await navigator.locks.request('enabled-sites', async () => {
-		const sites = new Set(await getEnabledSites());
-
-		if (enabled) {
-			sites.add(hostname);
-		} else {
-			sites.delete(hostname);
-		}
-
-		await chrome.storage.local.set({ enabledSites: [...sites].sort() });
-	});
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
-async function updateAllowedSites() {
-	const allowedSites = await getAllowedSites();
+async function updateContentScripts() {
+	const sites = await getEnabledSites();
 
 	const registeredScripts =
 		await chrome.scripting.getRegisteredContentScripts();
 
-	const desiredIds = new Set(
-		allowedSites.map(site => `site-${site.hostname}`)
-	);
-
-	const removedIds = registeredScripts
-		.filter(
-			script =>
-				script.id.startsWith('site-') && !desiredIds.has(script.id)
-		)
+	const removedSites = registeredScripts
+		.filter(script => !sites.has(script.id))
 		.map(script => script.id);
 
-	if (removedIds.length) {
-		await chrome.scripting.unregisterContentScripts({ ids: removedIds });
+	// Remove for all removed sites
+	if (removedSites.length) {
+		await chrome.scripting.unregisterContentScripts({ ids: removedSites });
 	}
 
-	for (const { hostname, matches } of allowedSites) {
-		if (registeredScripts.some(script => script.id === `site-${hostname}`))
-			continue;
+	// Add for all enabled sites
+	for (const site of sites) {
+		if (registeredScripts.some(script => script.id === site)) continue;
 
 		await chrome.scripting.registerContentScripts([
 			{
-				id: `site-${hostname}`,
-				matches,
+				id: site,
+				matches: getOriginsFromHostname(site),
 				js: ['enable.js'],
 				css: ['enable.css'],
 				runAt: 'document_start',
@@ -104,7 +87,7 @@ let pendingUpdate = Promise.resolve();
 
 function scheduleUpdate() {
 	// make sure we only do 1 update at a time
-	const update = pendingUpdate.then(updateAllowedSites);
+	const update = pendingUpdate.then(updateContentScripts);
 	pendingUpdate = update.catch(console.error);
 	return update;
 }
@@ -112,14 +95,9 @@ function scheduleUpdate() {
 //////////////////////////////////////////////////////////////////////////////
 
 chrome.runtime.onInstalled.addListener(scheduleUpdate);
-chrome.runtime.onStartup.addListener(scheduleUpdate);
 
 chrome.permissions.onAdded.addListener(scheduleUpdate);
 chrome.permissions.onRemoved.addListener(scheduleUpdate);
-
-chrome.storage.onChanged.addListener((changes, area) => {
-	if (area === 'local' && changes.enabledSites) scheduleUpdate();
-});
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 	// Enable
@@ -140,10 +118,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 	// sites
 	else if (message.type === 'get-sites') {
-		getAllowedSites()
-			.then(sites =>
-				sendResponse({ sites: sites.map(site => site.hostname) })
-			)
+		getEnabledSites()
+			.then(sites => sendResponse({ sites }))
 			.catch(error => sendResponse({ error: error.message }));
 		return true;
 	}
