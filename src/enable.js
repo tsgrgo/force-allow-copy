@@ -96,10 +96,11 @@
 		return wasCopied;
 	}
 
-	function showCopyButton(event) {
-		selectedText = window.getSelection()?.toString() || '';
+	function showCopyButton() {
+		const selection = window.getSelection();
+		selectedText = selection?.toString() || '';
 
-		if (!selectedText.trim()) {
+		if (!selection?.rangeCount || !selectedText.trim()) {
 			if (copyButtonHost) copyButtonHost.hidden = true;
 			return;
 		}
@@ -107,9 +108,15 @@
 		if (!copyButtonHost) createCopyButton();
 
 		copyButton.textContent = 'Copy';
-		copyButtonHost.style.left = `${Math.max(0, Math.min(event.clientX + 12, innerWidth - 110))}px`;
-		copyButtonHost.style.top = `${Math.max(0, Math.min(event.clientY + 12, innerHeight - 45))}px`;
 		copyButtonHost.hidden = false;
+
+		const selectionRect = selection.getRangeAt(0).getBoundingClientRect();
+		const { width, height } = copyButton.getBoundingClientRect();
+		const left = selectionRect.left + (selectionRect.width - width) / 2;
+		const top = selectionRect.top - height - 8;
+
+		copyButtonHost.style.left = `${Math.max(0, Math.min(left, innerWidth - width))}px`;
+		copyButtonHost.style.top = `${Math.max(0, Math.min(top, innerHeight - height))}px`;
 	}
 
 	// Register before the blocker, and wait until the browser updates selection.
@@ -120,7 +127,7 @@
 				!event.composedPath().includes(copyButtonHost) &&
 				!isEditable(event)
 			) {
-				setTimeout(() => showCopyButton(event), 0);
+				setTimeout(showCopyButton, 0);
 			}
 		},
 		true

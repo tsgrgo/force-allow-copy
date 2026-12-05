@@ -47,6 +47,10 @@ h1 {
 	padding: 20px;
 }
 
+.site-control[hidden] {
+	display: none;
+}
+
 .site-info {
 	min-width: 0;
 }

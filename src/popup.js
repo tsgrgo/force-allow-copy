@@ -2,6 +2,8 @@ const toggleButton = document.querySelector('#toggle');
 const statusMessage = document.querySelector('#status');
 const siteLabel = document.querySelector('#site');
 const siteList = document.querySelector('#sites');
+const siteControl = document.querySelector('.site-control');
+const sitesDetails = document.querySelector('details');
 
 let activeHostname;
 let isEnabled = false;
@@ -29,7 +31,7 @@ function renderEnabledSites(sites) {
 	siteList.replaceChildren();
 
 	if (sites.length === 0) {
-		siteList.textContent = 'No sites enabled.';
+		siteList.textContent = 'Open on a website to enable copy for that site';
 		return;
 	}
 
@@ -94,6 +96,15 @@ async function refreshPopup() {
 
 //////////////////////////////////////////////////////////////////////////////
 
+function getWebsiteHostname(url) {
+	try {
+		const { protocol, hostname } = new URL(url);
+		return ['http:', 'https:'].includes(protocol) ? hostname : '';
+	} catch {
+		return '';
+	}
+}
+
 async function initializePopup() {
 	try {
 		const [activeTab] = await chrome.tabs.query({
@@ -101,15 +112,10 @@ async function initializePopup() {
 			currentWindow: true
 		});
 
-		const url = new URL(activeTab.url);
-
-		if (!['http:', 'https:'].includes(url.protocol)) {
-			siteLabel.textContent =
-				'Open an ordinary website to enable copying.';
-		} else {
-			activeHostname = url.hostname;
-			siteLabel.textContent = activeHostname;
-		}
+		activeHostname = getWebsiteHostname(activeTab?.url);
+		siteLabel.textContent = activeHostname;
+		siteControl.hidden = !activeHostname;
+		sitesDetails.open = !activeHostname;
 
 		await refreshPopup();
 	} catch (error) {
