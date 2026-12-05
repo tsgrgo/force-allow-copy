@@ -1,5 +1,70 @@
+// When an extension updates, content scripts are cleared
+chrome.runtime.onInstalled.addListener(updateContentScripts);
+
+// Permission for a site is added or removed
+chrome.permissions.onAdded.addListener(updateContentScripts);
+chrome.permissions.onRemoved.addListener(updateContentScripts);
+
+//////////////////////////////////////////////////////////////////////////////
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+	// Enable
+	if (message.type === 'enable-site') {
+		enableSite(message.hostname, message.tabId)
+			.then(enabled => sendResponse({ enabled }))
+			.catch(error => sendResponse({ error: error.message }));
+		return true;
+	}
+
+	// disable
+	else if (message.type === 'disable-site') {
+		disableSite(message.hostname, message.tabId)
+			.then(enabled => sendResponse({ enabled }))
+			.catch(error => sendResponse({ error: error.message }));
+		return true;
+	}
+
+	// sites
+	else if (message.type === 'get-sites') {
+		getEnabledSites()
+			.then(sites => sendResponse({ sites }))
+			.catch(error => sendResponse({ error: error.message }));
+		return true;
+	}
+});
+
+//////////////////////////////////////////////////////////////////////////////
+
+async function enableSite(hostname, tabId) {
+	const origins = getOriginsFromHostname(hostname);
+
+	// Request permission
+	const isAllowed = await chrome.permissions.request({ origins });
+	if (!isAllowed) return false;
+
+	await updateContentScripts();
+	await reloadSite(hostname, tabId);
+	return true;
+}
+
+async function disableSite(hostname, tabId) {
+	await chrome.permissions.remove({
+		origins: getOriginsFromHostname(hostname)
+	});
+	await updateContentScripts();
+	await reloadSite(hostname, tabId);
+	return false;
+}
+
 async function getOriginsFromHostname(hostname) {
 	return [`http://${hostname}/*`, `https://${hostname}/*`];
+}
+
+async function reloadSite(hostname, tabId) {
+	if (tabId == null) return;
+	const tab = await chrome.tabs.get(tabId);
+	if (tab.url && new URL(tab.url).hostname === hostname)
+		await chrome.tabs.reload(tabId);
 }
 
 /**
@@ -18,37 +83,18 @@ async function getEnabledSites() {
 	return [...sites.values()].sort();
 }
 
-async function reloadSite(hostname, tabId) {
-	if (tabId == null) return;
-	const tab = await chrome.tabs.get(tabId);
-	if (tab.url && new URL(tab.url).hostname === hostname)
-		await chrome.tabs.reload(tabId);
-}
-
-async function enableSite(hostname, tabId) {
-	const origins = getOriginsFromHostname(hostname);
-
-	// Request permission
-	const isAllowed = await chrome.permissions.request({ origins });
-	if (!isAllowed) return false;
-
-	await scheduleUpdate();
-	await reloadSite(hostname, tabId);
-	return true;
-}
-
-async function disableSite(hostname, tabId) {
-	await chrome.permissions.remove({
-		origins: getOriginsFromHostname(hostname)
-	});
-	await scheduleUpdate();
-	await reloadSite(hostname, tabId);
-	return false;
-}
-
 //////////////////////////////////////////////////////////////////////////////
 
-async function updateContentScripts() {
+let pendingUpdate = Promise.resolve();
+
+function updateContentScripts() {
+	// make sure we only do 1 update (async) at a time
+	const update = pendingUpdate.then(handleUpdateContentScripts);
+	pendingUpdate = update.catch(console.error);
+	return update;
+}
+
+async function handleUpdateContentScripts() {
 	const sites = await getEnabledSites();
 
 	const registeredScripts =
@@ -82,45 +128,3 @@ async function updateContentScripts() {
 		]);
 	}
 }
-
-let pendingUpdate = Promise.resolve();
-
-function scheduleUpdate() {
-	// make sure we only do 1 update at a time
-	const update = pendingUpdate.then(updateContentScripts);
-	pendingUpdate = update.catch(console.error);
-	return update;
-}
-
-//////////////////////////////////////////////////////////////////////////////
-
-chrome.runtime.onInstalled.addListener(scheduleUpdate);
-
-chrome.permissions.onAdded.addListener(scheduleUpdate);
-chrome.permissions.onRemoved.addListener(scheduleUpdate);
-
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-	// Enable
-	if (message.type === 'enable-site') {
-		enableSite(message.hostname, message.tabId)
-			.then(enabled => sendResponse({ enabled }))
-			.catch(error => sendResponse({ error: error.message }));
-		return true;
-	}
-
-	// disable
-	else if (message.type === 'disable-site') {
-		disableSite(message.hostname, message.tabId)
-			.then(enabled => sendResponse({ enabled }))
-			.catch(error => sendResponse({ error: error.message }));
-		return true;
-	}
-
-	// sites
-	else if (message.type === 'get-sites') {
-		getEnabledSites()
-			.then(sites => sendResponse({ sites }))
-			.catch(error => sendResponse({ error: error.message }));
-		return true;
-	}
-});
