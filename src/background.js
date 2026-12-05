@@ -10,7 +10,7 @@ chrome.permissions.onRemoved.addListener(updateContentScripts);
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 	// Enable
 	if (message.type === 'enable-site') {
-		enableSite(message.hostname, message.tabId)
+		enableSite(message.hostname)
 			.then(enabled => sendResponse({ enabled }))
 			.catch(error => sendResponse({ error: error.message }));
 		return true;
@@ -18,7 +18,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 	// disable
 	else if (message.type === 'disable-site') {
-		disableSite(message.hostname, message.tabId)
+		disableSite(message.hostname)
 			.then(enabled => sendResponse({ enabled }))
 			.catch(error => sendResponse({ error: error.message }));
 		return true;
@@ -35,24 +35,30 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 //////////////////////////////////////////////////////////////////////////////
 
-async function enableSite(hostname, tabId) {
+async function enableSite(hostname) {
 	const origins = getOriginsFromHostname(hostname);
 
-	// Request permission
+	// Try requesting permission
 	const isAllowed = await chrome.permissions.request({ origins });
 	if (!isAllowed) return false;
 
 	await updateContentScripts();
-	await reloadSite(hostname, tabId);
+
+	const tabs = await findTabs(origins);
+	await reloadTabs(tabs);
+
 	return true;
 }
 
-async function disableSite(hostname, tabId) {
-	await chrome.permissions.remove({
-		origins: getOriginsFromHostname(hostname)
-	});
+async function disableSite(hostname) {
+	const origins = getOriginsFromHostname(hostname);
+	const tabs = await findTabs(origins);
+
+	await chrome.permissions.remove({ origins });
 	await updateContentScripts();
-	await reloadSite(hostname, tabId);
+
+	await reloadTabs(tabs);
+
 	return false;
 }
 
@@ -60,11 +66,12 @@ function getOriginsFromHostname(hostname) {
 	return [`http://${hostname}/*`, `https://${hostname}/*`];
 }
 
-async function reloadSite(hostname, tabId) {
-	if (tabId == null) return;
-	const tab = await chrome.tabs.get(tabId);
-	if (tab.url && new URL(tab.url).hostname === hostname)
-		await chrome.tabs.reload(tabId);
+async function findTabs(origins) {
+	return await chrome.tabs.query({ url: origins });
+}
+
+async function reloadTabs(tabs) {
+	await Promise.all(tabs.map(tab => chrome.tabs.reload(tab.id)));
 }
 
 /**

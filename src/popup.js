@@ -3,7 +3,6 @@ const statusMessage = document.querySelector('#status');
 const siteLabel = document.querySelector('#site');
 const siteList = document.querySelector('#sites');
 
-let activeTab;
 let activeHostname;
 let isEnabled = false;
 
@@ -97,7 +96,7 @@ async function refreshPopup() {
 
 async function initializePopup() {
 	try {
-		[activeTab] = await chrome.tabs.query({
+		const [activeTab] = await chrome.tabs.query({
 			active: true,
 			currentWindow: true
 		});
@@ -139,8 +138,7 @@ async function getEnabledSites() {
 async function disableSite(hostname) {
 	const res = await chrome.runtime.sendMessage({
 		type: 'disable-site',
-		hostname,
-		tabId: hostname === activeHostname ? activeTab.id : null
+		hostname
 	});
 
 	if (res?.error) throw new Error(res.error);
@@ -154,8 +152,7 @@ async function disableSite(hostname) {
 async function enableSite(hostname) {
 	const res = await chrome.runtime.sendMessage({
 		type: 'enable-site',
-		hostname,
-		tabId: activeTab.id
+		hostname
 	});
 
 	if (res?.error) throw new Error(res.error);
