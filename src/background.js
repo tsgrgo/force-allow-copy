@@ -56,7 +56,7 @@ async function disableSite(hostname, tabId) {
 	return false;
 }
 
-async function getOriginsFromHostname(hostname) {
+function getOriginsFromHostname(hostname) {
 	return [`http://${hostname}/*`, `https://${hostname}/*`];
 }
 
@@ -101,7 +101,7 @@ async function handleUpdateContentScripts() {
 		await chrome.scripting.getRegisteredContentScripts();
 
 	const removedSites = registeredScripts
-		.filter(script => !sites.has(script.id))
+		.filter(script => !sites.includes(script.id))
 		.map(script => script.id);
 
 	// Remove for all removed sites
